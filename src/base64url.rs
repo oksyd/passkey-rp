@@ -21,9 +21,13 @@ pub fn encode_base64url(bytes: impl AsRef<[u8]>) -> String {
 /// Returns [`PasskeyError::InvalidBase64Url`] when `value` is not valid
 /// base64url or has invalid padding.
 pub fn decode_base64url(value: &str) -> Result<Vec<u8>, PasskeyError> {
-    URL_SAFE_NO_PAD
+    let engine = if value.ends_with('=') {
+        &URL_SAFE
+    } else {
+        &URL_SAFE_NO_PAD
+    };
+    engine
         .decode(value)
-        .or_else(|_| URL_SAFE.decode(value))
         .map_err(|_| PasskeyError::InvalidBase64Url)
 }
 
@@ -36,11 +40,12 @@ mod tests {
         assert_eq!(encode_base64url([1, 2, 3]), "AQID");
         assert_eq!(decode_base64url("AQID").expect("valid data"), [1, 2, 3]);
         assert_eq!(decode_base64url("AQI=").expect("valid data"), [1, 2]);
+        assert_eq!(decode_base64url("AQI").expect("valid data"), [1, 2]);
     }
 
     #[test]
     fn base64url_rejects_invalid_alphabet_and_padding() {
-        for value in ["AQI+", "AQI/", "AQI===", "***"] {
+        for value in ["AQI+", "AQI/", "AQ=", "AQI===", "***"] {
             assert!(matches!(
                 decode_base64url(value),
                 Err(crate::PasskeyError::InvalidBase64Url)

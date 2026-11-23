@@ -2,13 +2,13 @@
 name = "passkey-rp"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.97.1"
+rust-version = "1.100.0"
 license = "Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/oksyd/rso"
 homepage = "https://github.com/oksyd/rso/tree/main/crates/passkey-rp"
 documentation = "https://docs.rs/passkey-rp"
-description = "Pure Rust ES256 WebAuthn relying-party verification without OpenSSL"
+description = "ES256 WebAuthn relying-party verification in Rust without OpenSSL"
 keywords = ["passkey", "webauthn", "fido2", "authentication", "rp"]
 categories = ["authentication", "cryptography", "web-programming"]
 include = [
@@ -24,23 +24,25 @@ publish = true
 
 [features]
 default = []
+graviola = ["dep:graviola"]
 
 [dependencies]
-base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }
-getrandom = { version = "0.4.2", default-features = false }
-p256 = { version = "0.13.2", default-features = false, features = ["ecdsa"] }
-psl = { version = "2.1.218", default-features = false, features = ["helpers"] }
-serde = { version = "1.0.228", default-features = false, features = ["alloc", "derive"] }
-serde_cbor_2 = { version = "0.13.0", default-features = false, features = ["std"] }
-serde_json = { version = "1.0.149", default-features = false, features = ["alloc"] }
-sha2 = { version = "0.11.0", default-features = false }
-thiserror = { version = "2.0.18", default-features = false }
-url = { version = "2.5.8", default-features = false }
+getrandom = { version = "0.4.3", default-features = false }
+p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
+sha2 = { version = "0.11.1", default-features = false }
 
-[dev-dependencies]
-p256 = { version = "0.13.2", default-features = false, features = ["ecdsa"] }
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
+serde = { version = "1.0.229", default-features = false, features = ["alloc", "derive"] }
 serde_cbor_2 = { version = "0.13.0", default-features = false, features = ["std"] }
-serde_json = { version = "1.0.149", default-features = false, features = ["alloc"] }
+serde_json = { version = "1.0.154", default-features = false, features = ["alloc"] }
+
+psl = { version = "2.1.261", default-features = false, features = ["helpers"] }
+url = { version = "2.5.9", default-features = false }
+
+thiserror = { version = "2.0.21", default-features = false }
+
+[target.'cfg(any(target_arch = "x86_64", target_arch = "aarch64"))'.dependencies]
+graviola = { version = "0.4.5", optional = true, default-features = false }
 
 [package.metadata.release]
 tag-prefix = ""

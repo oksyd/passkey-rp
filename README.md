@@ -5,7 +5,7 @@
 [![MSRV][msrv-badge]][msrv-url]
 [![License][license-badge]][license-url]
 
-`passkey-rp` is a focused, pure Rust WebAuthn relying-party verification core
+`passkey-rp` is a focused Rust WebAuthn relying-party verification core
 with no OpenSSL dependency. It verifies decoded registration and authentication
 responses while leaving HTTP, persistence, and ceremony state to the
 application.
@@ -24,6 +24,10 @@ HTTP handlers, persistence, account recovery, browser JavaScript, and extension
 policy enforcement are intentionally out of scope.
 
 ## Usage
+
+RustCrypto is the default backend. Enable `features = ["graviola"]` on the
+`passkey-rp` dependency to use Graviola for ES256 verification and SHA-256 on
+supported x86-64 and AArch64 CPUs. Other CPUs use RustCrypto automatically.
 
 ```rust
 use passkey_rp::{Challenge, PasskeyRp, RelyingParty};
@@ -61,5 +65,5 @@ persist the updated `StoredCredential` returned by
 [docs-url]: https://docs.rs/passkey-rp
 [license-badge]: https://img.shields.io/badge/license-Apache--2.0-blue.svg
 [license-url]: LICENSE
-[msrv-badge]: https://img.shields.io/badge/MSRV-1.97.1-blue.svg
+[msrv-badge]: https://img.shields.io/badge/MSRV-1.100.0-blue.svg
 [msrv-url]: Cargo.toml

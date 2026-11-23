@@ -1,9 +1,12 @@
-//! A small, pure Rust Passkey and `WebAuthn` relying-party verification core.
+//! A small Rust Passkey and `WebAuthn` relying-party verification core.
 //!
 //! `passkey-rp` verifies decoded server-side ceremony responses without
 //! depending on OpenSSL. Its deliberately narrow profile supports ES256
 //! credentials on P-256 and registration with the `none` attestation format.
 //! Unsupported algorithms and attestation formats fail closed.
+//! The default backend is `RustCrypto`. The optional `graviola` feature uses
+//! Graviola for ES256 verification and SHA-256 on supported `x86_64` and `aarch64`
+//! CPUs, falling back to `RustCrypto` elsewhere.
 //!
 //! The crate does not create browser options, provide HTTP handlers, store
 //! ceremony state, authorize accounts, or implement account recovery. Device
@@ -79,6 +82,7 @@ mod base64url;
 mod challenge;
 mod client_data;
 mod cose;
+mod crypto;
 mod error;
 mod rp;
 

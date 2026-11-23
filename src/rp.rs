@@ -1,12 +1,12 @@
 use std::{fmt, net::IpAddr};
 
 use serde::{Deserialize, Deserializer, Serialize};
-use sha2::{Digest, Sha256};
 use url::{Host, Url};
 
 use crate::attestation::AttestationObject;
 use crate::authenticator::AuthenticatorData;
 use crate::client_data::{CLIENT_DATA_CREATE, CLIENT_DATA_GET, VerifiedClientData};
+use crate::crypto::sha256;
 use crate::{Challenge, PasskeyError, PublicKey};
 
 const MAX_SIGNATURE_BYTES: usize = 1024;
@@ -269,13 +269,10 @@ impl PasskeyRp {
         if authenticator_data.flags.backup_eligible() != request.credential.backup.is_eligible() {
             return Err(PasskeyError::BackupEligibilityChanged);
         }
-        let mut signed_data = Vec::with_capacity(request.authenticator_data.len() + 32);
-        signed_data.extend_from_slice(request.authenticator_data);
-        signed_data.extend_from_slice(&client_data.hash());
-        request
-            .credential
-            .public_key
-            .verify(&signed_data, request.signature)?;
+        request.credential.public_key.verify(
+            &[request.authenticator_data, &client_data.hash()],
+            request.signature,
+        )?;
         verify_sign_count(request.credential.sign_count, authenticator_data.sign_count)?;
 
         Ok(VerifiedAuthentication {
@@ -806,13 +803,6 @@ impl VerifiedAuthentication {
     }
 }
 
-pub(crate) fn sha256(input: &[u8]) -> [u8; 32] {
-    let digest = Sha256::digest(input);
-    let mut out = [0; 32];
-    out.copy_from_slice(&digest);
-    out
-}
-
 fn verify_sign_count(stored: u32, current: u32) -> Result<(), PasskeyError> {
     if (stored == 0 && current == 0) || current > stored {
         Ok(())
@@ -836,12 +826,15 @@ fn normalize_rp_id(value: String) -> Result<String, PasskeyError> {
     if id == "localhost" {
         return Ok(id);
     }
-    let labels = id.split('.').collect::<Vec<_>>();
-    if labels.len() < 2 || !labels.iter().copied().all(is_valid_domain_label) {
+    if !id.contains('.') || !id.split('.').all(is_valid_domain_label) {
         return Err(PasskeyError::InvalidRelyingPartyId);
     }
     if psl::suffix(id.as_bytes()).is_some_and(|suffix| {
-        suffix.is_known() && suffix.trim().as_bytes().eq_ignore_ascii_case(id.as_bytes())
+        suffix.is_known()
+            && suffix
+                .as_bytes()
+                .trim_suffix(b".")
+                .eq_ignore_ascii_case(id.as_bytes())
     }) {
         return Err(PasskeyError::InvalidRelyingPartyId);
     }
@@ -938,6 +931,9 @@ mod tests {
         assert!(RelyingParty::new("ample.com", "https://example.com").is_err());
         assert!(RelyingParty::new("com", "https://example.com").is_err());
         assert!(RelyingParty::new("co.uk", "https://tenant.co.uk").is_err());
+        assert!(RelyingParty::new("co.uk.", "https://tenant.co.uk").is_err());
+        assert!(RelyingParty::new("example.com.", "https://example.com").is_ok());
+        assert!(RelyingParty::new("a..example.com", "https://a..example.com").is_err());
         assert!(RelyingParty::new("127.0.0.1", "https://127.0.0.1").is_err());
         assert!(RelyingParty::new("internal", "https://internal").is_err());
         assert!(RelyingParty::new("corp.internal", "https://corp.internal").is_ok());
@@ -1561,7 +1557,7 @@ mod tests {
     }
 
     fn cose_key_for(signing_key: &SigningKey) -> Vec<u8> {
-        let public = signing_key.verifying_key().to_encoded_point(false);
+        let public = signing_key.verifying_key().to_sec1_point(false);
         let x = public.x().expect("x should exist").to_vec();
         let y = public.y().expect("y should exist").to_vec();
         let mut map = BTreeMap::new();

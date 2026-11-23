@@ -19,8 +19,9 @@ fn stored_credential_round_trips_through_serde() {
         public_key
     );
 
+    let credential_id = Vec::from_fn(256, |i| i as u8);
     let credential = StoredCredential::new(
-        b"credential-id",
+        credential_id.as_slice(),
         public_key,
         3,
         CredentialBackupState::Eligible,
@@ -31,7 +32,7 @@ fn stored_credential_round_trips_through_serde() {
 
     let decoded: StoredCredential =
         serde_json::from_value(json).expect("credential should deserialize");
-    assert_eq!(decoded.credential_id(), b"credential-id");
+    assert_eq!(decoded.credential_id(), credential_id);
     assert_eq!(decoded.sign_count(), 3);
     assert!(decoded.backup_eligible());
     assert!(!decoded.backup_state());
@@ -148,7 +149,7 @@ fn public_key() -> PublicKey {
 }
 
 fn public_key_for(signing_key: &SigningKey) -> PublicKey {
-    let point = signing_key.verifying_key().to_encoded_point(false);
+    let point = signing_key.verifying_key().to_sec1_point(false);
     let mut map = BTreeMap::new();
     map.insert(Value::Integer(1), Value::Integer(2));
     map.insert(Value::Integer(3), Value::Integer(-7));

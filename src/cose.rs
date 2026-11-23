@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, fmt};
 
-use p256::ecdsa::signature::Verifier;
-use p256::ecdsa::{Signature, VerifyingKey};
+use p256::Sec1Point;
+use p256::ecdsa::VerifyingKey;
 use serde::{Deserialize, Serialize};
 use serde_cbor_2::de::Deserializer as CborDeserializer;
 use serde_cbor_2::value::Value;
@@ -135,51 +135,34 @@ impl PublicKey {
 
         let x = expect_bytes(map, -2)?;
         let y = expect_bytes(map, -3)?;
-        if x.len() != 32 || y.len() != 32 {
-            return Err(PasskeyError::InvalidPublicKey);
-        }
-
         Ok((Self::es256(x, y)?, consumed))
     }
 
     fn es256(x: &[u8], y: &[u8]) -> Result<Self, PasskeyError> {
-        validate_es256_coordinates(x, y)?;
         let x = <[u8; 32]>::try_from(x).map_err(|_| PasskeyError::InvalidPublicKey)?;
         let y = <[u8; 32]>::try_from(y).map_err(|_| PasskeyError::InvalidPublicKey)?;
+        VerifyingKey::from_sec1_point(&es256_point(&x, &y))
+            .map_err(|_| PasskeyError::InvalidPublicKey)?;
         Ok(Self {
             material: PublicKeyMaterial::Es256 { x, y },
         })
     }
 
-    pub(crate) fn verify(&self, data: &[u8], der_signature: &[u8]) -> Result<(), PasskeyError> {
+    pub(crate) fn verify(
+        &self,
+        message: &[&[u8]],
+        der_signature: &[u8],
+    ) -> Result<(), PasskeyError> {
         match &self.material {
-            PublicKeyMaterial::Es256 { x, y } => verify_es256(x, y, data, der_signature),
+            PublicKeyMaterial::Es256 { x, y } => {
+                crate::crypto::verify_es256(&es256_point(x, y), message, der_signature)
+            }
         }
     }
 }
 
-fn verify_es256(x: &[u8], y: &[u8], data: &[u8], der_signature: &[u8]) -> Result<(), PasskeyError> {
-    let key = es256_verifying_key(x, y)?;
-    let signature =
-        Signature::from_der(der_signature).map_err(|_| PasskeyError::InvalidSignature)?;
-    key.verify(data, &signature)
-        .map_err(|_| PasskeyError::InvalidSignature)
-}
-
-fn validate_es256_coordinates(x: &[u8], y: &[u8]) -> Result<(), PasskeyError> {
-    es256_verifying_key(x, y).map(|_| ())
-}
-
-fn es256_verifying_key(x: &[u8], y: &[u8]) -> Result<VerifyingKey, PasskeyError> {
-    if x.len() != 32 || y.len() != 32 {
-        return Err(PasskeyError::InvalidPublicKey);
-    }
-    let mut sec1 = Vec::with_capacity(65);
-    sec1.push(0x04);
-    sec1.extend_from_slice(x);
-    sec1.extend_from_slice(y);
-
-    VerifyingKey::from_sec1_bytes(&sec1).map_err(|_| PasskeyError::InvalidPublicKey)
+fn es256_point(x: &[u8; 32], y: &[u8; 32]) -> Sec1Point {
+    Sec1Point::from_affine_coordinates(x.into(), y.into(), false)
 }
 
 impl<'de> Deserialize<'de> for PublicKey {
@@ -262,7 +245,7 @@ mod tests {
     }
 
     fn cose_key_map(signing_key: &SigningKey) -> BTreeMap<Value, Value> {
-        let public = signing_key.verifying_key().to_encoded_point(false);
+        let public = signing_key.verifying_key().to_sec1_point(false);
         let x = public.x().expect("x should exist").to_vec();
         let y = public.y().expect("y should exist").to_vec();
         let mut map = BTreeMap::new();
@@ -275,6 +258,25 @@ mod tests {
     }
 
     #[test]
+    fn verifies_rfc6979_p256_sha256_signature() {
+        // RFC 6979 A.2.5, message "sample", with the public key in COSE and signature in DER.
+        let cose = crate::decode_base64url(concat!(
+            "pQECAyYgASFYIGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2",
+            "IlggeQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+        ))
+        .expect("valid COSE key fixture");
+        let signature = crate::decode_base64url(concat!(
+            "MEYCIQDv1IsqrLao_RFA3ZzUXoHWnSyHe1aq-ZHDTQ6oTq83FgIh",
+            "APfLHJQtZXxB1DbHobbin2Xz6QDbua_0Bk3Eqy-EOs2o",
+        ))
+        .expect("valid DER signature fixture");
+        PublicKey::from_cose_key(&cose)
+            .expect("valid P-256 key")
+            .verify(&[b"sam", b"ple"], &signature)
+            .expect("RFC signature should verify");
+    }
+
+    #[test]
     fn es256_cose_key_parses_and_verifies_der_signatures() {
         let signing_key = test_signing_key();
         let cose = cose_key_for(&signing_key);
@@ -284,11 +286,15 @@ mod tests {
         let data = b"authenticator-data-and-client-data-hash";
         let signature: Signature = signing_key.sign(data);
         public_key
-            .verify(data, signature.to_der().as_bytes())
+            .verify(&[data], signature.to_der().as_bytes())
             .expect("signature should verify");
 
         assert!(matches!(
-            public_key.verify(b"tampered", signature.to_der().as_bytes()),
+            public_key.verify(&[data], &signature.to_bytes()),
+            Err(crate::PasskeyError::InvalidSignature)
+        ));
+        assert!(matches!(
+            public_key.verify(&[b"tampered"], signature.to_der().as_bytes()),
             Err(crate::PasskeyError::InvalidSignature)
         ));
     }

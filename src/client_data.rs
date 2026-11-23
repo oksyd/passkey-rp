@@ -95,7 +95,7 @@ impl VerifiedClientData {
     }
 
     pub(crate) fn hash(&self) -> [u8; 32] {
-        crate::rp::sha256(&self.raw)
+        crate::crypto::sha256(&self.raw)
     }
 }
 

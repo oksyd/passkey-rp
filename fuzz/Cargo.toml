@@ -3,17 +3,23 @@ name = "passkey-rp-fuzz"
 version = "0.0.0"
 publish = false
 edition = "2024"
+rust-version = "1.100.0"
 
 [package.metadata]
 cargo-fuzz = true
 
+[features]
+graviola = ["passkey-rp/graviola"]
+
 [dependencies]
 libfuzzer-sys = { version = "0.4.13", default-features = false, features = ["link_libfuzzer"] }
-p256 = { version = "0.13.2", default-features = false, features = ["ecdsa"] }
 passkey-rp = { path = "..", default-features = false }
+
+p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
+sha2 = { version = "0.11.1", default-features = false }
+
 serde_cbor_2 = { version = "0.13.0", default-features = false, features = ["std"] }
-serde_json = { version = "1.0.149", default-features = false, features = ["alloc"] }
-sha2 = { version = "0.11.0", default-features = false }
+serde_json = { version = "1.0.154", default-features = false, features = ["alloc"] }
 
 [workspace]
 members = ["."]

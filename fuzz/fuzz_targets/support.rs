@@ -33,7 +33,7 @@ pub(crate) fn client_data(kind: &str, challenge: &Challenge) -> Option<Vec<u8>> 
 
 pub(crate) fn credential() -> Option<StoredCredential> {
     let signing_key = SigningKey::from_slice(&[3; 32]).ok()?;
-    let encoded = signing_key.verifying_key().to_encoded_point(false);
+    let encoded = signing_key.verifying_key().to_sec1_point(false);
     let x = encoded.x()?.to_vec();
     let y = encoded.y()?.to_vec();
     let mut map = BTreeMap::new();
